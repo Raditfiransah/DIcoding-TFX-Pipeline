@@ -37,3 +37,52 @@ Username dicoding: raditfiransah
 
 - **Performa model**:  
   Berdasarkan proses evaluasi yang dilakukan menggunakan komponen `Evaluator` terhadap dataset evaluasi (eval set), model dinyatakan **LOLOS EVALUASI (BLESSED)** dan layak dideploy ke tahap produksi. Model menghasilkan performa nilai **MAE Aktual sebesar $4,027.64 USD**, yang berarti performa model berada jauh di bawah batas ambang kesalahan (threshold) yang ditentukan sebesar $22,444.77 USD.
+
+- **Opsi Deployment**
+
+  Model di-deploy menggunakan **TensorFlow Serving** yang dikemas dalam Docker image dan di-host di platform **Railway**. Image dibangun dengan multi-stage build untuk memastikan versioning model yang konsisten, kemudian dipublikasikan ke Docker Hub sebagai `raditfiransah/job-salary-model:latest`. Railway secara otomatis menarik image tersebut dan menjalankannya sebagai container produksi yang dapat diakses secara publik.
+
+  Endpoint yang tersedia:
+  - **Status model**: `GET /v1/models/salary-model`
+  - **Prediksi**: `POST /v1/models/salary-model:predict`
+  - **Metrics**: `GET /monitoring/prometheus/metrics`
+
+- **Web App**
+
+  Model serving dapat diakses melalui tautan berikut:
+
+  **[https://job-salary-model-production.up.railway.app](https://job-salary-model-production.up.railway.app)**
+
+  Contoh request prediksi via REST API:
+
+  ```bash
+  curl -X POST https://job-salary-model-production.up.railway.app/v1/models/salary-model:predict \
+    -H "Content-Type: application/json" \
+    -d '{
+      "instances": [{
+        "job_title": ["Data Scientist"],
+        "education_level": ["Master"],
+        "location": ["USA"],
+        "company_size": ["Large"],
+        "remote_work": ["Yes"],
+        "experience_years": [5],
+        "skills_count": [10],
+        "certifications": [2]
+      }]
+    }'
+  ```
+
+- **Monitoring**
+
+  Monitoring model dilakukan menggunakan **Prometheus** dan **Grafana** yang berjalan secara lokal via Docker Compose (`raditfiransah-monitoring/`). Prometheus melakukan scrape metrik langsung dari endpoint native TF Serving di Railway setiap 15 detik.
+
+  Endpoint metrik: `https://job-salary-model-production.up.railway.app/monitoring/prometheus/metrics`
+
+  Metrik utama yang dipantau:
+
+  | Metrik | Query PromQL | Keterangan |
+  |--------|-------------|------------|
+  | **Total Request** | `:tensorflow:serving:request_count{model_name="salary-model", status="OK"}` | Jumlah total request yang berhasil diproses model |
+  | **Request Rate** | `rate(:tensorflow:serving:request_count{model_name="salary-model"}[5m]) * 60` | Tren jumlah request per menit dalam 5 menit terakhir |
+  | **Request Latency P95** | `histogram_quantile(0.95, rate(:tensorflow:serving:request_latency_bucket{model_name="salary-model", API="predict", entrypoint="REST"}[5m])) / 1000` | Latency end-to-end REST API pada persentil ke-95 (ms) |
+  | **Runtime Latency P95** | `histogram_quantile(0.95, rate(:tensorflow:serving:runtime_latency_bucket{model_name="salary-model", API="Predict", runtime="TF1"}[5m])) / 1000` | Latency murni inference TF runtime pada persentil ke-95 (ms) |

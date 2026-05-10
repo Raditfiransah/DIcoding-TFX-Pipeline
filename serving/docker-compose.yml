@@ -1,9 +1,0 @@
-services:
-  tf-serving:
-    build: .
-    container_name: salary-serving
-    ports:
-      - "8501:8501"
-      - "8500:8500"
-    volumes:
-      - ./Models:/models/salary-model

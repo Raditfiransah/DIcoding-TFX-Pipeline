@@ -1,2 +1,4 @@
 /raditfiransah_pipeline
 /data
+.playwright-mcp
+__pycache__
